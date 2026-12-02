@@ -722,11 +722,11 @@ if(x.length===3&&aiM3.includes(x)&&(x!=="may"||yr)){mi=aiM3.indexOf(x);break}}
 if(mi<0)return null;const n=new Date();let y=yr?+yr:n.getFullYear();if(!yr&&mi>n.getMonth())y--;
 return{from:ymd(new Date(y,mi,1)),to:ymd(new Date(y,mi+1,0)),k:"mon",l:MO[mi]+" "+y}}
 const aiEXR=/خرچ|اخراجات|expense|kharch/i,aiDig=s=>String(s??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)),
-aiAmt=s=>{const x=aiDig(s).replace(/[,،\s]/g,"").match(/-?\d+(\.\d+)?/);return x?parseFloat(x[0]):0},aiRs=n=>"Rs "+Math.round(n).toLocaleString("en-US");
+aiAmt=s=>{let t=aiDig(s).replace(/[٫]/g,".");if(/=/.test(t))t=t.slice(t.lastIndexOf("=")+1);const n=(t.match(/\d{1,3}(?:[,،]\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)||[]).map(x=>x.replace(/[,،]/g,"")).filter(x=>x.replace(".","").length<9).map(parseFloat);return n.reduce((a,b)=>a+b,0)},aiRs=n=>"Rs "+Math.round(n).toLocaleString("en-US");
 function aiExpRows(c,rg,L){const H=c.head.map(nm),cols=H.map((h,i)=>aiEXR.test(h)?i:-1).filter(i=>i>=0);if(!cols.length)return null;
 const lf=leaderF(),c0=lf?H.indexOf(nm(lf.l)):-1,LC=c0>=0?c0:2,ss=new Set(L.map(nm)),out=[];
 c.rows.forEach((v,i)=>{const iso=String(c.t1[i]||c.t0[i]||""),d=iso.slice(0,10),ld=nm(v[LC]);if(!d||!ld||!ss.has(ld))return;if((rg.from&&d<rg.from)||(rg.to&&d>rg.to))return;
-let a=0,has=0;cols.forEach(k=>{if(String(v[k]??"").trim()!==""){a+=aiAmt(v[k]);has=1}});out.push({ld,iso,d,a,has})});return out}
+let a=0,has=0,raw=[];cols.forEach(k=>{const x=String(v[k]??"").trim();if(x!==""){a+=aiAmt(x);has=1;raw.push(x)}});out.push({ld,iso,d,a,has,raw:raw.join(" | ")})});return out}
 function aiExp(c,q,rg,sel){const one=sel&&sel.length,L=one?sel:leaders(),R=aiExpRows(c,rg,L);
 if(!R)return"I could not find the expense column (کل خرچ) in the cluster sheet yet. Open the Reports tab once with internet so the latest sheet is loaded.";
 const rows=R.filter(x=>x.has),miss=R.length-rows.length;
@@ -735,6 +735,10 @@ const sum=a=>a.reduce((s,x)=>s+x.a,0),mo=a=>MO[+a.d.slice(5,7)-1]+" "+a.d.slice(
 const one1=l=>{const a=rows.filter(x=>x.ld===nm(l)).sort((x,y)=>x.iso<y.iso?-1:1);if(!a.length)return dn(l)+": no expense recorded ("+rg.l+").";
 const t=sum(a),mx=a.reduce((m,x)=>x.a>m.a?x:m,a[0]),ms=uq(a.map(mo));
 return dn(l)+" — meeting expenses ("+rg.l+")\nTotal: "+aiRs(t)+" in "+a.length+" meeting"+(a.length>1?"s":"")+"\nAverage per meeting: "+aiRs(t/a.length)+"\nHighest: "+aiRs(mx.a)+" on "+fdt(mx.d)+(ms.length>1?"\n\nMonth by month:\n"+ms.map(m=>"- "+m+": "+aiRs(sum(a.filter(x=>mo(x)===m)))).join("\n"):"")+"\n\nEach meeting:\n"+a.slice(-12).map(x=>"- "+fdt(x.d)+": "+aiRs(x.a)).join("\n")+(a.length>12?"\n… latest 12 of "+a.length:"")};
+const LASTQ=/(last|akhri|aakhri|latest|pichli|pichle|recent|سب سے آخری|آخری|پچھلی)/.test(q);
+if(LASTQ){const so=[...rows].sort((x,y)=>x.iso<y.iso?-1:1),ls=one?sel.map(l=>so.filter(x=>x.ld===nm(l)).pop()).filter(Boolean):uq(so.map(x=>x.ld)).map(l=>so.filter(x=>x.ld===l).pop()).sort((x,y)=>x.iso<y.iso?1:-1);if(!ls.length)return"No expense recorded"+(one?" for "+sel.map(dn).join(", "):"")+" ("+rg.l+").";
+const ln=x=>dn(x.ld)+" — "+fdt(x.d)+": "+aiRs(x.a)+(x.raw&&x.raw.replace(/[,،\s]/g,"")!==String(Math.round(x.a))?"\n   entered as: "+x.raw.slice(0,120):"");
+return (ls.length===1||one?"Last meeting expense":"Last meeting expense: "+ln(ls[0])+"\n\nLatest meeting of each leader")+" ("+rg.l+"):\n"+ls.map(x=>"- "+ln(x)).join("\n")}
 if(one)return sel.map(one1).join("\n\n");
 const by=uq(rows.map(x=>x.ld)).map(l=>{const a=rows.filter(x=>x.ld===l);return{l,n:a.length,t:sum(a)}}).sort((a,b)=>b.t-a.t),t=sum(rows);
 return"Meeting expenses ("+rg.l+")\nTotal: "+aiRs(t)+" in "+rows.length+" meetings\nAverage per meeting: "+aiRs(t/rows.length)+"\n\nBy leader:\n"+by.map((x,i)=>(i+1)+". "+dn(x.l)+": "+aiRs(x.t)+" ("+x.n+" meeting"+(x.n>1?"s":"")+", avg "+aiRs(x.t/x.n)+")").join("\n")+(miss?"\n\n"+miss+" meeting"+(miss>1?"s have":" has")+" no expense entered.":"")}
@@ -751,12 +755,17 @@ const aiC=()=>L("dat_cluster",null);
 "mujhy mujhe logon log naam btao batao seminar seminars tamam dates date dafa aye aaye aaya thy the kam aik registration kis kon kaun konse kaunse leaders magar lekin nahi nahin dono both cluster".split(" ").forEach(w=>STOP.add(w));
 const nk=s=>aiN(s).replace(/^(m|md|muhammad|mohammad|muhammed|mohd)\s+/,"muhammad ").replace(/\s+/g," ").trim();
 function aiSem(rg){const c=L("dat_seminar",null);if(!c||!CF?.seminar)return null;const Hn=c.head.map(nm),F=semF(),col=f=>f?Hn.indexOf(nm(f.l)):-1,ni=col(F.n),hc=col(halqaF()),sc=col(F.st);if(ni<0)return null;
-const out=[];c.rows.forEach((v,i)=>{const n=nm(v[ni]);const d=String(c.t1[i]||c.t0[i]||"").slice(0,10);if(!n||!d)return;if((rg.from&&d<rg.from)||(rg.to&&d>rg.to))return;out.push({n,k:nk(n),d,h:hc>=0?nm(v[hc]):"",st:sc>=0?nm(v[sc]):""})});return{rows:out,at:c.at}}
+const out=[];c.rows.forEach((v,i)=>{const n=nm(v[ni]);const d=String(c.t1[i]||c.t0[i]||"").slice(0,10);if(!n||!d)return;if((rg.from&&d<rg.from)||(rg.to&&d>rg.to))return;out.push({n,k:nk(n),d,t:String(c.t0[i]||c.t1[i]||""),h:hc>=0?nm(v[hc]):"",st:sc>=0?nm(v[sc]):""})});return{rows:out,at:c.at}}
 const fdt=d=>{const[y,m,dd]=d.split("-");return +dd+" "+MO[+m-1]+" "+y};
 function aiSemAns(q,rg){const S2=aiSem(rg);if(!S2)return canAllR()?(navigator.onLine?(aiRefresh(),"Loading the seminar data now. Ask me again in a few seconds."):"I do not have seminar data on this phone yet. Open the app once with internet."):"You need access to all reports to see seminar data.";
 const R=S2.rows,st=" (seminar, "+rg.l+")";if(!R.length)return"No seminar registrations"+st+".";
 const dates=uq(R.map(r=>r.d)).sort(),by={};R.forEach(r=>{(by[r.k]=by[r.k]||{n:r.n,h:r.h,d:new Set()}).d.add(r.d)});const P=Object.values(by).sort((a,b)=>b.d.size-a.d.size||a.n.localeCompare(b.n));
 const nameOf=P.filter(p=>aiFind(q,[p.n],0).length);
+const LST=/(akhri|aakhri|akhiri|last|latest|recent|newest|pichl|nayi|naya|سب سے آخری|آخری|تازہ)/.test(q);
+if(nameOf.length&&nameOf.length<=3&&LST)return nameOf.map(p=>{const ds=[...p.d].sort(),l=ds[ds.length-1];return p.n+" last attended a seminar on "+fdt(l)+(l===dates[dates.length-1]?" (the latest seminar)":"")+".\nAttended "+p.d.size+" of "+dates.length+" seminar date"+(dates.length>1?"s":"")+": "+ds.map(fdt).join(", ")}).join("\n\n");
+if(!nameOf.length&&LST&&/(seminar|entry|entries|registration|record|data|سیمینار|اندراج)/.test(q)){const ld=dates[dates.length-1],on=R.filter(r=>r.d===ld),lt=[...R].sort((a,b)=>(a.t||a.d)<(b.t||b.d)?-1:1).pop(),tm=x=>{const z=String(x.t||"").split("T");return fdt(z[0]||x.d)+(z[1]?" "+z[1].slice(0,5):"")};
+return"Latest seminar"+st+": "+fdt(ld)+" — "+on.length+" registration"+(on.length>1?"s":"")+"\n\nNewest entry: "+lt.n+(lt.h?" ("+lt.h+")":"")+", "+tm(lt)+"\n\nRegistered on "+fdt(ld)+":\n"+on.slice(0,40).map((r,i)=>(i+1)+". "+r.n+(r.h?" ("+r.h+")":"")).join("\n")+(on.length>40?"\n… and "+(on.length-40)+" more":"")}
+if(!nameOf.length&&/(date|dates|tareekh|tarikh|tarekh|kab kab|kis din|kin dino|days|تاریخ)/.test(q)&&!/(kon|kaun|who|naam|name|names|log |people|list)/.test(q))return"Seminar dates"+st+": "+dates.length+"\n"+dates.map(d=>"- "+fdt(d)+": "+R.filter(r=>r.d===d).length+" registration"+(R.filter(r=>r.d===d).length>1?"s":"")).join("\n")+"\n\nLatest: "+fdt(dates[dates.length-1]);
 if(nameOf.length&&nameOf.length<=3)return nameOf.map(p=>p.n+": attended "+p.d.size+" of "+dates.length+" seminar date"+(dates.length>1?"s":"")+"\nDates: "+[...p.d].sort().map(fdt).join(", ")+(p.h?"\nHalqa: "+p.h:"")).join("\n\n");
 if(/(har|every|each|sab|tamam|all)\s*(seminar|date|dates|dafa|baar|bar|mein|me)\b/.test(q)&&/(har dafa|har bar|har baar|every time|sab me|sab mein|tamam me|tamam mein|har seminar|all seminars|kabhi miss nahi|never missed|regular|sab dates)/.test(q)){const a=P.filter(p=>p.d.size===dates.length);return"Came to every seminar date"+st+": "+a.length+" of "+P.length+" people\nDates: "+dates.map(fdt).join(", ")+(a.length?"\n\n"+a.map((p,i)=>(i+1)+". "+p.n+(p.h?" ("+p.h+")":"")).join("\n"):"")}
 if(/(halqa|halq|حلقہ)/.test(q)){const h={};R.forEach(r=>h[r.h||"—"]=(h[r.h||"—"]||0)+1);return"Seminar registrations by halqa"+st+":\n"+Object.entries(h).sort((a,b)=>b[1]-a[1]).map(x=>"- "+x[0]+": "+x[1]).join("\n")}
