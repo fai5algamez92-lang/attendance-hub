@@ -237,6 +237,11 @@ function hist(){const a=q().slice(0,100),n=a.filter(x=>x.s==="p").length;return 
 
 /* ===== sync (form ke submit link par) ===== */
 const mark=id=>{const a=q(),i=a.find(x=>x.id===id);if(i){i.s="s";W("q",a)}};
+const SN=[];function sNote(it){const F=CF[it.f]||{},d=it.d||{},o={t:F.title||it.f};
+if(it.f==="cluster"){const lf=leaderF(),ld=lf&&d[lf.k];if(ld)o.l=enm(ld)||ld;let p=0;(F.sections?.[ld]||[]).forEach(x=>{if(x.t==="multi"&&/حاضر/.test(x.l||"")&&!/غیر/.test(x.l||""))p+=[].concat(d[x.k]||[]).filter(Boolean).length});o.p=p}
+else if(it.f==="seminar"){try{const sf=semF(),n=sf.n&&d[sf.n.k];if(n)o.l=String(n)}catch(e){}}
+else{const fd=(F.fields||[]).find(x=>d[x.k]&&typeof d[x.k]==="string"&&x.t!=="dt"&&x.t!=="date"&&x.t!=="tel");if(fd)o.x=d[fd.k]}
+return o}
 async function sync(manual){if(!navigator.onLine||sy||!CF)return;sy=1;let ch=0;
 try{for(const it of q().filter(x=>x.s==="p")){const f=CF[it.f];if(!f)continue;const b=new URLSearchParams(),Z=(fd,n)=>n.forEach(([k,x])=>b.append(fd.e+"_"+k,x));
 for(const fd of [...f.fields,...Object.values(f.sections||{}).flat()]){const v=it.d[fd.k],ot=fd.oth?String(it.d[fd.k+"__o"]||"").trim():"";if((v==null||v==="")&&!ot)continue;
@@ -245,8 +250,8 @@ else if(fd.t==="date"){const[y,m,dd]=v.split("-");Z(fd,[["year",y],["month",m],[
 else if(fd.t==="time"){const[h,mi]=v.split(":");Z(fd,[["hour",h],["minute",mi]])}
 else{if(v!=null&&v!=="")[].concat(v).forEach(x=>b.append(fd.e,x));if(ot){b.append(fd.e,"__other_option__");b.append(fd.e+".other_option_response",ot)}}}
 if(it.pg)b.append("pageHistory","0,"+it.pg);
-await fetch(f.action,{method:"POST",mode:"no-cors",body:b});mark(it.id);ch=1}}catch(e){}
-sy=0;if(ch){soft();if(manual)toast("Synced")}}
+await fetch(f.action,{method:"POST",mode:"no-cors",body:b});mark(it.id);ch=1;try{SN.push(sNote(it))}catch(e){}}}catch(e){}
+sy=0;if(SN.length){const n=SN.splice(0,10);api("subNote",{items:n}).catch(()=>{})}if(ch){soft();if(manual)toast("Synced")}}
 
 /* ===== QR ===== */
 const semF=()=>{const F=CF.seminar.fields,by=(re,i)=>F.find(x=>re.test(x.l))||F[i];return{n:by(/^نام|name/i,0),ref:by(/ریفرنس|reference/i,2),st:F.find(x=>x.o&&/تربیتی|حیثیت|status/i.test(x.l))||F[3],m:F.find(x=>x.t==="tel")}};
@@ -1050,6 +1055,7 @@ function rem(){if(!S.rm&&!S.rl&&!S.rmE)remLoad();const r=S.rm;if(!r)return S.rmE
 const c=r.cfg,T=c.times,us=r.users.filter(u=>u.sched),st=u=>`${u.plan?'<span class="tg y">Plan ✓</span>':'<span class="tg n">No plan</span>'} <span class="mu">${u.devs?"📱"+u.devs:"No phone"}</span>`;
 return `${r.configured?"":`<div class="bn" style="margin-top:0"><span>Notifications are not set up. Add FCM_SA, FCM_CFG and FCM_VAPID in the Apps Script properties, then run remSetup.</span></div>`}
 ${r.configured&&!r.trig?`<div class="bn" style="margin-top:0"><span>The automatic timer is off. Run remSetup in Apps Script.</span></div>`:""}
+<div class="card"><h3 class="ct">Submission alerts</h3><label class="ck"><input type="checkbox" ${c.sub!==false?"checked":""} onchange="S.rm.cfg.sub=this.checked;remSave()"><span>Notify admins when someone submits attendance</span></label><p class="hint">Admins get a notification with the person's name, the form and the group as soon as an entry is sent from the app.</p></div>
 <div class="card"><h3 class="ct">Daily reminder</h3>
 <label class="ck"><input type="checkbox" ${c.on?"checked":""} onchange="S.rm.cfg.on=this.checked"><span>Send automatically</span></label>
 <div class="f"><span class="lb">Times (Pakistan time). Leave a box empty to skip it</span><div class="row2" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr))">${T.map((t,i)=>`<input type="time" value="${esc(t)}" aria-label="Time ${i+1}" onchange="S.rm.cfg.times[${i}]=this.value">`).join("")}</div></div>
